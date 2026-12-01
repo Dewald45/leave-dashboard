@@ -49,3 +49,7 @@ email-outbox/
 # Uploaded employee data — never commit (PII, public repo)
 current leave/
 *.xlsx
+
+# Local preview sandbox (never committed)
+.env.preview
+.pglite-preview/

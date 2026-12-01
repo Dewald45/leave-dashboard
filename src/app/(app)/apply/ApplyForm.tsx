@@ -13,6 +13,7 @@ import {
   dateEarning,
 } from "@/lib/leave";
 import type { BalanceSummary, LeaveType } from "@/lib/types";
+import { CLOSURE } from "@/lib/dashboard";
 import RangeCalendar from "./RangeCalendar";
 
 // Mirror SICK_NOTE_THRESHOLD_DAYS / MAX_ATTACHMENT_BYTES in src/lib/attachments.ts (server-only).
@@ -114,9 +115,12 @@ export default function ApplyForm({
     const entitled = Number(balance.entitled_days);
     const earned = earnedBy(start, balance.cycle_start, balance.cycle_end, entitled);
     // Carried-over days pay first, so they don't count as borrowing.
-    // The closure days count once the office has closed (18 Dec), same as the dashboard.
+    // The closure days count once the office has shut, same as the dashboard.
+    // CLOSURE.from is the first day nobody is working.
     const y0 = Number(balance.cycle_start.slice(0, 4));
-    const closure = [`${y0}-12-18`, `${y0 + 1}-12-18`].find((d) => d >= balance.cycle_start && d <= balance.cycle_end);
+    const closure = [`${y0}-${CLOSURE.from}`, `${y0 + 1}-${CLOSURE.from}`].find(
+      (d) => d >= balance.cycle_start && d <= balance.cycle_end
+    );
     const held = closure && start >= closure ? Number(balance.reserved_days) : 0;
     const committed =
       Number(balance.used_days) + Number(balance.pending_days) + days - Number(balance.carried_days) + held;

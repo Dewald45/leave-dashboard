@@ -19,6 +19,21 @@ import { fileURLToPath } from "node:url";
 import { dirname, join } from "node:path";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+/**
+ * Mirror of `isClosureDay` in src/lib/dashboard.ts, with the CLOSURE bounds
+ * read out of that file so the two cannot drift apart: if someone edits the
+ * constant, these checks move with it and the dates below still have to hold.
+ */
+const dashboardSrc = readFileSync(join(ROOT, "src/lib/dashboard.ts"), "utf8");
+const CLOSURE = {
+  from: /CLOSURE = \{ from: "([\d-]+)"/.exec(dashboardSrc)[1],
+  to: /to: "([\d-]+)" \} as const/.exec(dashboardSrc)[1],
+};
+const isClosureDay = (date) => {
+  const md = date.slice(5);
+  return md >= CLOSURE.from || md <= CLOSURE.to;
+};
 const SCHEMA = readFileSync(join(ROOT, "db/schema.sql"), "utf8");
 const P = "11111111-1111-1111-1111-111111111111";
 
@@ -198,6 +213,17 @@ console.log("\n10. Schema is idempotent (applies twice cleanly)");
   await db.exec(SCHEMA);
   const r = await db.query("select count(*)::int n from leave_types");
   check("leave types not duplicated", r.rows[0].n, 5);
+}
+
+console.log("\n11. Office closure runs 19 Dec to 5 Jan");
+{
+  // 18 Dec is the last working day and everyone is back on 6 Jan, so both are
+  // open. Get this wrong by a day and two working days a year silently
+  // disappear for every employee.
+  const open = ["2026-12-17", "2026-12-18", "2027-01-06", "2027-01-07"];
+  const shut = ["2026-12-19", "2026-12-25", "2026-12-31", "2027-01-01", "2027-01-05"];
+  for (const d of open) check(`${d} is a working day`, isClosureDay(d) ? 1 : 0, 0);
+  for (const d of shut) check(`${d} is a closure day`, isClosureDay(d) ? 1 : 0, 1);
 }
 
 // ---------------------------------------------------------------- summary

@@ -2,6 +2,29 @@
 
 What changed in TimeOff, newest first.
 
+## 2026-12-01 (closure dates off by a day at both ends)
+
+### Fixed
+The year-end closure was being counted from 18 Dec to 6 Jan inclusive, but 18
+Dec is the last day worked and everyone is back at their desk on 6 Jan. Both
+were being shown as closure days, which took two working days a year away from
+everybody. The office is now shut from **19 Dec to 5 Jan**, and the 18th and
+the 6th are ordinary working days again.
+
+This also moves the day the five days held back for the closure count as
+spent, from 18 Dec to 19 Dec — so the dashboard's "earned so far" figure and
+the Apply page's forecast now change over on the first day nobody is working,
+not on the last day they are.
+
+Apply used its own hard-coded copy of the 18 Dec date; it now reads the same
+constant as everything else, so the two can't drift apart again. The closure
+dates live in one place: `CLOSURE` in `src/lib/dashboard.ts`.
+
+### Needs attention when deploying
+- Nothing to set up. No database change.
+- Worth a glance at the dashboard calendar for December and January after the
+  deploy: 18 Dec and 6 Jan should be plain working days, 19 Dec – 5 Jan green.
+
 ## 2026-11-23 (no more "Next up")
 
 ### Changed

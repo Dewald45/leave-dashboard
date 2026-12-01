@@ -20,8 +20,15 @@ export type DayKind =
   | "booked"
   | "pending";
 
-/** Annual office shutdown: closed from 18 Dec up to and including 6 Jan. */
-export const CLOSURE = { from: "12-18", to: "01-06" } as const;
+/**
+ * Annual office shutdown: the first and last days the office is CLOSED.
+ *
+ * The last working day is 18 Dec and everyone is back at their desk on 6 Jan,
+ * so neither of those is a closure day — the office is shut from 19 Dec up to
+ * and including 5 Jan. `from` doubles as the date the days held back for the
+ * closure are counted as spent, which is the first day nobody is working.
+ */
+export const CLOSURE = { from: "12-19", to: "01-05" } as const;
 export const isClosureDay = (date: string) => {
   const md = date.slice(5);
   return md >= CLOSURE.from || md <= CLOSURE.to;
@@ -272,7 +279,7 @@ export function earnedPosition(opts: {
   const dates = accrualDates(cycleStart, cycleEnd);
   const step = accrualStep(cycleStart, cycleEnd, entitled);
   const earned = earnedBy(today, cycleStart, cycleEnd, entitled);
-  // The 18 Dec that falls inside this leave year.
+  // The first day of the closure that falls inside this leave year.
   const y0 = Number(cycleStart.slice(0, 4));
   const closureDate =
     [`${y0}-${CLOSURE.from}`, `${y0 + 1}-${CLOSURE.from}`].find((d) => d >= cycleStart && d <= cycleEnd) ?? null;

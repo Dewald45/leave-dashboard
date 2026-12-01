@@ -243,7 +243,7 @@ export default async function DashboardPage() {
               <h2 id="closure-h" className="text-base font-semibold text-ink-900">
                 Year-end closure: {fmt(gifted + held)} working days
               </h2>
-              <p className="mt-1 text-sm text-ink-800">18 Dec – 6 Jan. No need to apply.</p>
+              <p className="mt-1 text-sm text-ink-800">19 Dec – 5 Jan. No need to apply.</p>
               <dl className="mt-3 grid grid-cols-2 gap-3">
                 <div className="rounded-2xl bg-emerald-50 p-3">
                   <dt className="sr-only">Gifted</dt>
@@ -269,7 +269,7 @@ export default async function DashboardPage() {
                 <span className="font-semibold text-brand-700 group-open:hidden">Details</span>
               </summary>
               <p className="mt-2 text-sm text-ink-800">
-                18 Dec – 6 Jan. No need to apply. {fmt(held)} of your 15 days are kept for it, so you can book {fmt(Number(annual?.full_entitled_days ?? 15) - held)}.
+                19 Dec – 5 Jan. No need to apply. {fmt(held)} of your 15 days are kept for it, so you can book {fmt(Number(annual?.full_entitled_days ?? 15) - held)}.
               </p>
             </details>
           )
