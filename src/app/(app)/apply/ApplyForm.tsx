@@ -6,6 +6,9 @@ import { createRequest, type ActionResult } from "@/app/(app)/actions";
 import {
   workingDaysBetween,
   isWeekendOrHoliday,
+  freeDates,
+  isClosureDay,
+  CLOSURE,
   formatDays,
   formatDate,
   earnedBy,
@@ -13,7 +16,6 @@ import {
   dateEarning,
 } from "@/lib/leave";
 import type { BalanceSummary, LeaveType } from "@/lib/types";
-import { CLOSURE } from "@/lib/dashboard";
 import RangeCalendar from "./RangeCalendar";
 
 // Mirror SICK_NOTE_THRESHOLD_DAYS / MAX_ATTACHMENT_BYTES in src/lib/attachments.ts (server-only).
@@ -77,10 +79,14 @@ export default function ApplyForm({
   const singleDay = !!start && (!end || end === start);
   const halfDay = singleDay && duration !== "full" ? duration : null;
 
+  // Mirrors createRequest: weekends, public holidays and the year-end closure
+  // all cost nothing, so the number here matches what the server will store.
   const days = useMemo(() => {
-    if (halfDay) return isWeekendOrHoliday(start, holidaySet) ? 0 : 0.5;
+    if (halfDay) {
+      return isWeekendOrHoliday(start, freeDates(start, start, holidaySet)) ? 0 : 0.5;
+    }
     if (!start || !end || end < start) return 0;
-    return workingDaysBetween(start, end, holidaySet);
+    return workingDaysBetween(start, end, freeDates(start, end, holidaySet));
   }, [start, end, halfDay, holidaySet]);
 
   const isSick = selectedType?.code === "sick";
@@ -178,6 +184,7 @@ export default function ApplyForm({
           start={start}
           end={end}
           holidays={holidaySet}
+          isClosed={isClosureDay}
           onChange={(s, e) => {
             setStart(s);
             setEnd(e);

@@ -21,19 +21,41 @@ import { dirname, join } from "node:path";
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 
 /**
- * Mirror of `isClosureDay` in src/lib/dashboard.ts, with the CLOSURE bounds
- * read out of that file so the two cannot drift apart: if someone edits the
- * constant, these checks move with it and the dates below still have to hold.
+ * The leave rules are TypeScript, so rather than restate them here (where a
+ * copy would quietly drift from the real thing) the bounds are read out of
+ * src/lib/leave.ts and the two small functions rebuilt from them. Edit the
+ * constant and these checks move with it -- the dates below still have to hold.
  */
-const dashboardSrc = readFileSync(join(ROOT, "src/lib/dashboard.ts"), "utf8");
+const leaveSrc = readFileSync(join(ROOT, "src/lib/leave.ts"), "utf8");
 const CLOSURE = {
-  from: /CLOSURE = \{ from: "([\d-]+)"/.exec(dashboardSrc)[1],
-  to: /to: "([\d-]+)" \} as const/.exec(dashboardSrc)[1],
+  from: /CLOSURE = \{ from: "([\d-]+)"/.exec(leaveSrc)[1],
+  to: /to: "([\d-]+)" \} as const/.exec(leaveSrc)[1],
 };
 const isClosureDay = (date) => {
   const md = date.slice(5);
   return md >= CLOSURE.from || md <= CLOSURE.to;
 };
+const DAY_MS = 86_400_000;
+function workingDaysBetween(startISO, endISO, holidays) {
+  const end = Date.parse(endISO + "T00:00:00Z");
+  let n = 0;
+  for (let t = Date.parse(startISO + "T00:00:00Z"); t <= end; t += DAY_MS) {
+    const d = new Date(t);
+    const iso = d.toISOString().slice(0, 10);
+    const dow = d.getUTCDay();
+    if (dow !== 0 && dow !== 6 && !holidays.has(iso)) n++;
+  }
+  return n;
+}
+function freeDates(startISO, endISO, holidays) {
+  const out = new Set(holidays);
+  const end = Date.parse(endISO + "T00:00:00Z");
+  for (let t = Date.parse(startISO + "T00:00:00Z"); t <= end; t += DAY_MS) {
+    const iso = new Date(t).toISOString().slice(0, 10);
+    if (isClosureDay(iso)) out.add(iso);
+  }
+  return out;
+}
 const SCHEMA = readFileSync(join(ROOT, "db/schema.sql"), "utf8");
 const P = "11111111-1111-1111-1111-111111111111";
 
@@ -224,6 +246,30 @@ console.log("\n11. Office closure runs 19 Dec to 5 Jan");
   const shut = ["2026-12-19", "2026-12-25", "2026-12-31", "2027-01-01", "2027-01-05"];
   for (const d of open) check(`${d} is a working day`, isClosureDay(d) ? 1 : 0, 0);
   for (const d of shut) check(`${d} is a closure day`, isClosureDay(d) ? 1 : 0, 1);
+}
+
+console.log("\n12. Booking across the closure only charges real working days");
+{
+  // SA public holidays around the 2026 shutdown.
+  const hol = new Set(["2026-12-16", "2026-12-25", "2026-12-28", "2027-01-01"]);
+  const count = (a, b) => workingDaysBetween(a, b, freeDates(a, b, hol));
+
+  // 14-18 Dec: the office is still open on the 18th, so that whole week is
+  // chargeable apart from the 16th (Day of Reconciliation).
+  check("14-18 Dec costs 4 days", count("2026-12-14", "2026-12-18"), 4);
+  // The whole shutdown costs nothing at all.
+  check("19 Dec - 5 Jan costs 0 days", count("2026-12-19", "2027-01-05"), 0);
+  // A holiday spanning the shutdown is charged only for the days either side:
+  // 17, 18 Dec before it and 6, 7, 8 Jan after it.
+  check("17 Dec - 8 Jan costs 5 days", count("2026-12-17", "2027-01-08"), 5);
+  // 6 Jan is a working day again.
+  check("6-8 Jan costs 3 days", count("2027-01-06", "2027-01-08"), 3);
+  // Without the closure rule the same booking would have charged far more.
+  check(
+    "the old count would have overcharged",
+    workingDaysBetween("2026-12-17", "2027-01-08", hol) > count("2026-12-17", "2027-01-08") ? 1 : 0,
+    1
+  );
 }
 
 // ---------------------------------------------------------------- summary

@@ -55,7 +55,9 @@ export default async function ApplyPage({
 
   return (
     <ScreenPage>
-      <PageHeader title="Plot your escape">Weekends and public holidays don&apos;t count.</PageHeader>
+      <PageHeader title="Plot your escape">
+        Weekends, public holidays and the year-end closure don&apos;t count.
+      </PageHeader>
       <div className="grid items-start gap-4 fit:min-h-0 fit:flex-1 lg:grid-cols-3 fit:grid-rows-[minmax(0,1fr)]">
         <div className="fit:max-h-full fit:overflow-y-auto fit:rounded-3xl lg:col-span-2">
           <ApplyForm

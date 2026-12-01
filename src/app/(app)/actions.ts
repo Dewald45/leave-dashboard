@@ -4,7 +4,13 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { getSessionProfile } from "@/lib/session";
-import { workingDaysBetween, isWeekendOrHoliday, type HalfDay } from "@/lib/leave";
+import {
+  workingDaysBetween,
+  isWeekendOrHoliday,
+  freeDates,
+  isClosureDay,
+  type HalfDay,
+} from "@/lib/leave";
 import { getHolidaySet } from "@/lib/holidays";
 import {
   getLeaveType,
@@ -71,18 +77,31 @@ export async function createRequest(
     return { error: "Half days are for a single date — set the start and end to the same day." };
   }
 
+  // Days that cost nothing: weekends, public holidays and the year-end
+  // closure. The closure is in there because five of those days are already
+  // held back from everyone's annual leave and five are the company's gift --
+  // booking leave over them would charge the same days a second time.
   const holidays = await getHolidaySet();
+  const free = freeDates(startDate, endDate, holidays);
   let days: number;
   if (halfDay) {
-    if (isWeekendOrHoliday(startDate, holidays)) {
-      return { error: "That date is a weekend or public holiday — no leave needed." };
+    if (isWeekendOrHoliday(startDate, free)) {
+      return {
+        error: isClosureDay(startDate)
+          ? "The office is closed then — those days are already yours, no need to apply."
+          : "That date is a weekend or public holiday — no leave needed.",
+      };
     }
     days = 0.5;
   } else {
-    days = workingDaysBetween(startDate, endDate, holidays);
+    days = workingDaysBetween(startDate, endDate, free);
   }
   if (days <= 0) {
-    return { error: "The selected range has no working days (weekends/holidays only)." };
+    return {
+      error:
+        "Those dates don't cost any leave — they're weekends, public holidays " +
+        "or the year-end closure, which everyone gets automatically.",
+    };
   }
 
   const lt = await getLeaveType(leaveTypeId);

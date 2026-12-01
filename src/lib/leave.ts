@@ -51,6 +51,50 @@ export function isWeekendOrHoliday(iso: string, holidays: ReadonlySet<string>): 
   return dow === 0 || dow === 6 || holidays.has(iso);
 }
 
+/**
+ * Annual office shutdown: the first and last days the office is CLOSED.
+ *
+ * The last working day is 18 Dec and everyone is back at their desk on 6 Jan,
+ * so neither of those is a closure day — the office is shut from 19 Dec up to
+ * and including 5 Jan. `from` doubles as the date the days held back for the
+ * closure are counted as spent, which is the first day nobody is working.
+ */
+export const CLOSURE = { from: "12-19", to: "01-05" } as const;
+
+/** Whether a date falls in the year-end shutdown (the range wraps new year). */
+export const isClosureDay = (date: string): boolean => {
+  const md = date.slice(5);
+  return md >= CLOSURE.from || md <= CLOSURE.to;
+};
+
+/**
+ * The days in a range that cost the employee nothing: public holidays plus the
+ * year-end closure.
+ *
+ * Nobody applies for the shutdown — five of those days are already held back
+ * from everyone's annual leave as `reserved_days` and five are the company's
+ * gift. Booking leave over them would charge the same days twice, so they are
+ * treated exactly like a public holiday when a request is counted.
+ *
+ * Returned as a set to drop straight into `workingDaysBetween` and
+ * `isWeekendOrHoliday`, which leaves the counting used by the leave import and
+ * the exports untouched — those read history, where the closure of the day may
+ * not have applied.
+ */
+export function freeDates(
+  startISO: string,
+  endISO: string,
+  holidays: ReadonlySet<string>
+): Set<string> {
+  const out = new Set(holidays);
+  const end = Date.parse(endISO + "T00:00:00Z");
+  for (let t = Date.parse(startISO + "T00:00:00Z"); t <= end; t += 86_400_000) {
+    const iso = new Date(t).toISOString().slice(0, 10);
+    if (isClosureDay(iso)) out.add(iso);
+  }
+  return out;
+}
+
 export type HalfDay = "am" | "pm";
 
 export const HALF_DAY_LABELS: Record<HalfDay, string> = {

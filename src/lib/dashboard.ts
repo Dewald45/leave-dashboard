@@ -3,7 +3,7 @@
  * Plain functions over already-loaded rows, so they're easy to reason about.
  */
 import type { PublicHoliday, RequestWithRelations } from "@/lib/types";
-import { accrualDates, accrualStep, earnedBy } from "@/lib/leave";
+import { accrualDates, accrualStep, earnedBy, CLOSURE, isClosureDay } from "@/lib/leave";
 
 const DAY = 86_400_000;
 const iso = (t: number) => new Date(t).toISOString().slice(0, 10);
@@ -20,19 +20,9 @@ export type DayKind =
   | "booked"
   | "pending";
 
-/**
- * Annual office shutdown: the first and last days the office is CLOSED.
- *
- * The last working day is 18 Dec and everyone is back at their desk on 6 Jan,
- * so neither of those is a closure day — the office is shut from 19 Dec up to
- * and including 5 Jan. `from` doubles as the date the days held back for the
- * closure are counted as spent, which is the first day nobody is working.
- */
-export const CLOSURE = { from: "12-19", to: "01-05" } as const;
-export const isClosureDay = (date: string) => {
-  const md = date.slice(5);
-  return md >= CLOSURE.from || md <= CLOSURE.to;
-};
+// The closure is a leave rule, so it lives with the others in lib/leave and is
+// re-exported here for the dashboard code that already reads it from this file.
+export { CLOSURE, isClosureDay } from "@/lib/leave";
 export type StripDay = { date: string; kind: DayKind; today: boolean; note: string };
 export type StripWeek = { label: string; days: StripDay[] };
 

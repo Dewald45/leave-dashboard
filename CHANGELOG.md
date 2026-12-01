@@ -2,6 +2,40 @@
 
 What changed in TimeOff, newest first.
 
+## 2026-12-01 (you can no longer book leave over the closure)
+
+### Fixed
+The dashboard blocked out the year-end closure, but Apply didn't: you could
+still pick those dates and they were charged as annual leave. That billed
+people twice for the same days — five of the closure days are already held
+back from everyone's annual leave as the reserved days, and the other five are
+the company's gift.
+
+The closure now behaves exactly like a public holiday when a request is
+counted. Book 17 Dec to 8 Jan and it costs 5 days (the 17th, 18th, and the
+6th, 7th and 8th), not the whole span. A request that falls entirely inside
+the closure costs nothing and can't be submitted, with a line saying those
+days are already yours.
+
+The Apply calendar now shows closure days in green, the same as the dashboard,
+and separately from the amber used for public holidays.
+
+### Changed
+- The closure rule (`CLOSURE`, `isClosureDay`) moved from `lib/dashboard` to
+  `lib/leave`, where the other leave rules live, and is re-exported from its
+  old home. New `freeDates()` merges public holidays with the closure for a
+  date range.
+- The leave import and the CSV exports deliberately keep counting the old way,
+  on weekends and public holidays only. They read history, where the closure
+  as it stands today may not have applied, and capping old records against
+  today's shutdown would quietly drop them.
+
+### Needs attention when deploying
+- Nothing to set up. No database change.
+- Existing requests are untouched. If anyone has already booked annual leave
+  across this year's closure, those days are still charged — worth a look
+  before the shutdown, and Admin → Adjust a balance can give the days back.
+
 ## 2026-12-01 (closure dates off by a day at both ends)
 
 ### Fixed

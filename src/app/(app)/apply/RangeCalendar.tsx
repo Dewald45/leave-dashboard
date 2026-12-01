@@ -10,20 +10,27 @@ const parse = (s: string) => new Date(s + "T00:00:00Z");
 
 /**
  * Pick a date range on a month grid: first click sets the start, second the
- * end (clicking before the start restarts). Weekends and public holidays are
- * shown muted, since they don't cost leave.
+ * end (clicking before the start restarts). Weekends, public holidays and the
+ * year-end closure are shown muted, since they don't cost leave.
+ *
+ * The closure gets its own green, the same as the dashboard calendar, rather
+ * than being lumped in with public holidays: it is a different reason for the
+ * office being shut and people recognise it by that colour.
  */
 export default function RangeCalendar({
   start,
   end,
   holidays,
   holidayNames = {},
+  isClosed = () => false,
   onChange,
 }: {
   start: string;
   end: string;
   holidays: ReadonlySet<string>;
   holidayNames?: Record<string, string>;
+  /** Whether a date falls in the year-end office closure. */
+  isClosed?: (date: string) => boolean;
   onChange: (start: string, end: string) => void;
 }) {
   const today = new Date().toLocaleDateString("en-CA", { timeZone: "Africa/Johannesburg" });
@@ -88,7 +95,7 @@ export default function RangeCalendar({
         {cells.map((d, i) => {
           if (!d) return <div key={`x${i}`} />;
           const dow = parse(d).getUTCDay();
-          const off = dow === 0 || dow === 6 || holidays.has(d);
+          const off = dow === 0 || dow === 6 || holidays.has(d) || isClosed(d);
           const isStart = d === start;
           const isEnd = d === rangeEnd;
           const label = parse(d).toLocaleDateString("en-ZA", {
@@ -98,21 +105,29 @@ export default function RangeCalendar({
             timeZone: "UTC",
           });
           const sel = (x: string | null) => !!x && !!start && !!rangeEnd && x >= start && x <= rangeEnd;
-          const hol = (x: string | null) => !!x && holidays.has(x);
+          const hol = (x: string | null) => !!x && holidays.has(x) && !isClosed(x);
+          const shut = (x: string | null) => !!x && isClosed(x);
           const col = i % 7;
           const prev = col > 0 ? cells[i - 1] : null;
           const next = col < 6 ? cells[i + 1] ?? null : null;
           const selected = sel(d);
           const holiday = !selected && hol(d);
-          const joinL = selected ? sel(prev) : holiday && hol(prev) && !sel(prev);
-          const joinR = selected ? sel(next) : holiday && hol(next) && !sel(next);
+          const closed = !selected && shut(d);
+          const joinL = selected
+            ? sel(prev)
+            : (holiday && hol(prev) && !sel(prev)) || (closed && shut(prev) && !sel(prev));
+          const joinR = selected
+            ? sel(next)
+            : (holiday && hol(next) && !sel(next)) || (closed && shut(next) && !sel(next));
           const fill = selected
             ? isStart || isEnd
               ? "bg-ink-900 text-white font-semibold"
               : "bg-brand-500 text-white font-semibold"
-            : holiday
-              ? "bg-amber-100 text-amber-900 border border-amber-300 font-semibold"
-              : off
+            : closed
+              ? "bg-emerald-50 text-emerald-800 border border-emerald-200"
+              : holiday
+                ? "bg-amber-100 text-amber-900 border border-amber-300 font-semibold"
+                : off
                 ? "text-sand-300 hover:bg-sand-100"
                 : "text-ink-800 hover:bg-sand-100";
           const shape = [
@@ -126,8 +141,14 @@ export default function RangeCalendar({
               onClick={() => choose(d)}
               onMouseEnter={() => setHover(d)}
               aria-pressed={selected}
-              aria-label={`${label}${holidays.has(d) ? `, public holiday${holidayNames[d] ? `: ${holidayNames[d]}` : ""}` : ""}`}
-              title={holidayNames[d]}
+              aria-label={`${label}${
+                isClosed(d)
+                  ? ", office closed"
+                  : holidays.has(d)
+                    ? `, public holiday${holidayNames[d] ? `: ${holidayNames[d]}` : ""}`
+                    : ""
+              }`}
+              title={isClosed(d) ? "Office closed — you don't apply for these" : holidayNames[d]}
               className={`relative flex h-8 items-center justify-center text-[13px] tabular-nums transition ${shape} ${fill} ${
                 d === today ? "z-10 rounded-lg outline outline-2 outline-offset-[-2px] outline-brand-500" : ""
               }`}
@@ -140,7 +161,7 @@ export default function RangeCalendar({
 
       <p className="mt-2 text-xs text-sand-500">
         {picking ? "Now pick your last day off (or the same day for one day)." : "Pick your first day off."}{" "}
-        Weekends and public holidays are free.
+        Weekends, public holidays and the year-end closure are free.
       </p>
     </div>
   );
