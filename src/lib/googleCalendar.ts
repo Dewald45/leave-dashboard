@@ -338,8 +338,12 @@ async function syncCalendarEvent(requestId: string): Promise<void> {
       // "Out of office" events need a Google Workspace calendar; plain Gmail
       // accounts get an ordinary busy event instead. Log Google's reason so a
       // Workspace account that lands here can be diagnosed.
-      console.error("[google] out-of-office rejected, using a plain event:", await res.text());
-      res = await gfetch(token, EVENTS_URL, { method: "POST", body: JSON.stringify(eventBody(r, false)) });
+      const reason = await res.text();
+      console.error("[google] out-of-office rejected, using a plain event:", reason);
+      const plain = eventBody(r, false);
+      // Put Google's reason on the event itself so it can be read in the calendar.
+      plain.description = `${plain.description}\n\n[TimeOff build 2] Google refused out-of-office: ${reason.slice(0, 600)}`;
+      res = await gfetch(token, EVENTS_URL, { method: "POST", body: JSON.stringify(plain) });
     }
     if (!res.ok) {
       console.error("[google] create failed", res.status, await res.text());
