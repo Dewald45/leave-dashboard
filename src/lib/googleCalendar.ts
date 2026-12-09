@@ -304,6 +304,17 @@ async function syncCalendarEvent(requestId: string): Promise<void> {
     }
 
     if (r.google_event_id) {
+      // An event made as a plain fallback can't be turned into out-of-office
+      // (Google won't change eventType), so replace it and try again.
+      const existing = await gfetch(token, `${EVENTS_URL}/${encodeURIComponent(r.google_event_id)}`, { method: "GET" });
+      if (existing.ok && ((await existing.json()) as { eventType?: string }).eventType !== "outOfOffice") {
+        await gfetch(token, `${EVENTS_URL}/${encodeURIComponent(r.google_event_id)}`, { method: "DELETE" });
+        await q("delete from request_google_events where request_id = $1", [r.id]);
+        r.google_event_id = null;
+      }
+    }
+
+    if (r.google_event_id) {
       // Already there: update the wording (pending → approved).
       const body = eventBody(r);
       const res = await gfetch(token, `${EVENTS_URL}/${encodeURIComponent(r.google_event_id)}`, {
@@ -322,7 +333,9 @@ async function syncCalendarEvent(requestId: string): Promise<void> {
     let res = await gfetch(token, EVENTS_URL, { method: "POST", body: JSON.stringify(eventBody(r)) });
     if (res.status === 400) {
       // "Out of office" events need a Google Workspace calendar; plain Gmail
-      // accounts get an ordinary busy event instead.
+      // accounts get an ordinary busy event instead. Log Google's reason so a
+      // Workspace account that lands here can be diagnosed.
+      console.error("[google] out-of-office rejected, using a plain event:", await res.text());
       res = await gfetch(token, EVENTS_URL, { method: "POST", body: JSON.stringify(eventBody(r, false)) });
     }
     if (!res.ok) {
