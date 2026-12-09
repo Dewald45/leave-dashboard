@@ -14,6 +14,8 @@ import {
   setHolidayEmails,
 } from "./actions";
 import { getGoogleLink, isGoogleConfigured } from "@/lib/googleCalendar";
+import { closureMessage } from "@/lib/gmailAutoReply";
+import { currentOrNextClosure } from "@/lib/leave";
 
 const GOOGLE_MESSAGES: Record<string, { tone: "ok" | "warn"; text: string }> = {
   connected: { tone: "ok", text: "Google Calendar connected. Your upcoming leave is already in it." },
@@ -36,6 +38,10 @@ export default async function AccountPage({
   searchParams: { google?: string; why?: string };
 }) {
   const { profile } = await requireProfile();
+  const sast = new Date(Date.now() + 2 * 3_600_000).toISOString().slice(0, 10);
+  const closure = currentOrNextClosure(sast);
+  const reopens = new Date(Date.parse(closure.end + "T00:00:00Z") + 86_400_000).toISOString().slice(0, 10);
+  const closureDefault = closureMessage(closure.start, reopens);
   const isManager = profile.role === "manager" || profile.role === "admin";
 
   const [extras, approvers] = await Promise.all([
@@ -111,9 +117,19 @@ export default async function AccountPage({
                         rows={3}
                         maxLength={2000}
                         defaultValue={googleLink.gmail_reply_message ?? ""}
-                        placeholder="Leave blank for: Thanks for your email. I'm on leave and back on <date>. I'll reply when I'm back."
+                        placeholder="Leave blank to use the default messages below."
                         className="w-full rounded-xl border border-sand-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                       />
+                    </div>
+                    <div className="rounded-xl bg-sand-50 px-3 py-2 text-xs text-ink-800">
+                      <p className="font-medium">Default messages</p>
+                      <p className="mt-1">
+                        <span className="font-medium">Year-end closure:</span> {closureDefault}
+                      </p>
+                      <p className="mt-1">
+                        <span className="font-medium">Your own leave:</span> Thanks for your email.
+                        I&apos;m on leave and back on &lt;date&gt;. I&apos;ll reply when I&apos;m back.
+                      </p>
                     </div>
                     <SaveButton />
                   </form>

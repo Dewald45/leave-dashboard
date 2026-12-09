@@ -204,6 +204,16 @@ export async function hasGoogleCalendar(profileId: string) {
   return !!(await q1("select 1 from google_calendar_links where profile_id = $1", [profileId]));
 }
 
+/** "19 December" or "6 January 2027". */
+function longDay(iso: string, withYear: boolean) {
+  return new Date(iso + "T00:00:00Z").toLocaleDateString("en-ZA", {
+    day: "numeric",
+    month: "long",
+    ...(withYear ? { year: "numeric" } : {}),
+    timeZone: "UTC",
+  });
+}
+
 function addDay(iso: string) {
   const d = new Date(iso + "T00:00:00Z");
   d.setUTCDate(d.getUTCDate() + 1);
@@ -394,7 +404,9 @@ export async function syncClosureEvent(profileId: string): Promise<void> {
         eventType: "outOfOffice",
         outOfOfficeProperties: {
           autoDeclineMode: "declineAllConflictingInvitations",
-          declineMessage: "Our office is closed for the festive season. I'll get back to you when we're back.",
+          declineMessage:
+            `Our office is closed from ${longDay(closure.start, false)} and reopens on ` +
+            `${longDay(addDay(closure.end), true)}. I'll reply when we're back.`,
         },
       }),
     });
