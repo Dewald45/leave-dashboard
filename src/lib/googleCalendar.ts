@@ -237,7 +237,7 @@ export function eventBody(r: LeaveForEvent, outOfOffice = true) {
   if (outOfOffice) {
     body.eventType = "outOfOffice";
     body.outOfOfficeProperties = {
-      autoDeclineMode: "declineOnlyNewConflictingInvitations",
+      autoDeclineMode: "declineAllConflictingInvitations",
       declineMessage: "I'm on leave — I'll get back to you when I'm back.",
     };
   }
