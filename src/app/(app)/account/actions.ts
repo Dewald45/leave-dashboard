@@ -8,7 +8,7 @@ import { getSessionProfile, SESSION_COOKIE } from "@/lib/session";
 import { hashPassword, verifyPassword } from "@/lib/password";
 import { audit } from "@/lib/audit";
 import { disconnect as disconnectGoogle, getGoogleLink } from "@/lib/googleCalendar";
-import { syncGmailAutoReply } from "@/lib/gmailAutoReply";
+import { syncGmailAutoReply, takeGmailError } from "@/lib/gmailAutoReply";
 
 export type AccountResult = { error?: string; success?: string };
 
@@ -160,7 +160,12 @@ export async function setGmailAutoReply(formData: FormData): Promise<void> {
   }
   const ok = await syncGmailAutoReply(me.id, true);
   revalidatePath("/account");
-  redirect(`/account?google=${ok ? (on ? "gmail_saved" : "gmail_off") : "gmail_failed"}#google-heading`);
+  const why = ok ? "" : takeGmailError();
+  redirect(
+    `/account?google=${ok ? (on ? "gmail_saved" : "gmail_off") : "gmail_failed"}` +
+      (why ? `&why=${encodeURIComponent(why)}` : "") +
+      "#google-heading"
+  );
 }
 
 /** Closes the first-run walkthrough (finished or skipped) so it doesn't come back. */

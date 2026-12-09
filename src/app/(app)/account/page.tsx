@@ -33,7 +33,7 @@ const heading = "text-lg font-semibold text-ink-900";
 export default async function AccountPage({
   searchParams,
 }: {
-  searchParams: { google?: string };
+  searchParams: { google?: string; why?: string };
 }) {
   const { profile } = await requireProfile();
   const isManager = profile.role === "manager" || profile.role === "admin";
@@ -63,6 +63,9 @@ export default async function AccountPage({
           }`}
         >
           {googleMsg.text}
+          {searchParams.why ? (
+            <span className="mt-1 block font-mono text-xs">Google said: {searchParams.why.slice(0, 300)}</span>
+          ) : null}
         </div>
       ) : null}
 

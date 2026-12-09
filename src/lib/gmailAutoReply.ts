@@ -80,13 +80,29 @@ function defaultMessage(name: string, back: string, closure: boolean) {
   return `Hi,\n\nThanks for your email. ${away} I'll reply when I'm back.\n\n${name}`;
 }
 
+/** Why the last Gmail change failed (shown on the Account page after Save). */
+let lastGmailError = "";
+export const takeGmailError = () => {
+  const e = lastGmailError;
+  lastGmailError = "";
+  return e;
+};
+
 async function putVacation(token: string, body: Record<string, unknown>) {
   const res = await fetch(VACATION_URL, {
     method: "PUT",
     headers: { Authorization: `Bearer ${token}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
-  if (!res.ok) console.error("[gmail] vacation update failed", res.status, await res.text());
+  if (!res.ok) {
+    const text = await res.text();
+    console.error("[gmail] vacation update failed", res.status, text);
+    let msg = text;
+    try {
+      msg = (JSON.parse(text) as { error?: { message?: string } }).error?.message || text;
+    } catch {}
+    lastGmailError = `${res.status}: ${msg}`.slice(0, 300);
+  }
   return res.ok;
 }
 
@@ -173,7 +189,10 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
     if (same && !force) return true;
 
     const token = await accessToken(profileId);
-    if (!token) return false;
+    if (!token) {
+      lastGmailError = "TimeOff couldn't get access to your Google account. Reconnect Google.";
+      return false;
+    }
     const back = firstDayBack(next.end, holidays);
     const ok = await putVacation(token, {
       enableAutoReply: true,
@@ -195,6 +214,7 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
     return true;
   } catch (err) {
     console.error("[gmail] auto-reply sync failed:", err);
+    lastGmailError = String(err).slice(0, 300);
     return false;
   }
 }
