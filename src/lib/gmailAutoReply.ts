@@ -100,14 +100,14 @@ export async function stopOurAutoReply(profileId: string): Promise<void> {
  * or switch TimeOff's one off when there's none. `force` re-sends it even if
  * the window hasn't changed (after the message is edited).
  */
-export async function syncGmailAutoReply(profileId: string, force = false): Promise<void> {
-  if (!isGoogleConfigured()) return;
+export async function syncGmailAutoReply(profileId: string, force = false): Promise<boolean> {
+  if (!isGoogleConfigured()) return true;
   try {
     const link = await getLink(profileId);
-    if (!link || !link.scopes.includes(GMAIL_SCOPE)) return;
+    if (!link || !link.scopes.includes(GMAIL_SCOPE)) return true;
     if (!link.gmail_reply_on) {
       await stopOurAutoReply(profileId);
-      return;
+      return true;
     }
 
     // Half days are skipped: an auto-reply for a morning off would confuse people.
@@ -121,7 +121,7 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
     );
     if (!next) {
       await stopOurAutoReply(profileId);
-      return;
+      return true;
     }
 
     const start = String(startOfDay(next.start_date));
@@ -130,10 +130,10 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
       link.gmail_reply_request === next.id &&
       link.gmail_reply_start === start &&
       link.gmail_reply_end === end;
-    if (same && !force) return;
+    if (same && !force) return true;
 
     const token = await accessToken(profileId);
-    if (!token) return;
+    if (!token) return false;
     const back = await firstDayBack(next.end_date);
     const ok = await putVacation(token, {
       enableAutoReply: true,
@@ -145,15 +145,17 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
       startTime: start,
       endTime: end,
     });
-    if (!ok) return;
+    if (!ok) return false;
     await q(
       `update google_calendar_links
           set gmail_reply_request = $2, gmail_reply_start = $3, gmail_reply_end = $4
         where profile_id = $1`,
       [profileId, next.id, start, end]
     );
+    return true;
   } catch (err) {
     console.error("[gmail] auto-reply sync failed:", err);
+    return false;
   }
 }
 
