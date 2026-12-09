@@ -228,13 +228,16 @@ export function eventBody(r: LeaveForEvent, outOfOffice = true) {
     : [`${r.start_date}T00:00:00`, `${addDay(r.end_date)}T00:00:00`];
   const body: Record<string, unknown> = {
     summary: pending ? "Out of office (pending approval)" : "Out of office",
-    description: `${r.leave_name}${pending ? " — waiting for approval" : ""}. Managed in TimeOff: ${appUrl()}/requests/${r.id}`,
     start: { dateTime: start, timeZone: TZ },
     end: { dateTime: end, timeZone: TZ },
     transparency: "opaque",
-    extendedProperties: { private: { timeoffRequestId: r.id } },
   };
-  if (outOfOffice) {
+  // Out-of-office events get only what Google's own form sets; the extras
+  // (description, private properties) are kept for the plain fallback event.
+  if (!outOfOffice) {
+    body.description = `${r.leave_name}${pending ? " — waiting for approval" : ""}. Managed in TimeOff: ${appUrl()}/requests/${r.id}`;
+    body.extendedProperties = { private: { timeoffRequestId: r.id } };
+  } else {
     body.eventType = "outOfOffice";
     body.outOfOfficeProperties = {
       autoDeclineMode: "declineAllConflictingInvitations",
@@ -319,7 +322,7 @@ async function syncCalendarEvent(requestId: string): Promise<void> {
       const body = eventBody(r);
       const res = await gfetch(token, `${EVENTS_URL}/${encodeURIComponent(r.google_event_id)}`, {
         method: "PATCH",
-        body: JSON.stringify({ summary: body.summary, description: body.description }),
+        body: JSON.stringify({ summary: body.summary }),
       });
       if (res.ok) return;
       if (res.status !== 404 && res.status !== 410) {
