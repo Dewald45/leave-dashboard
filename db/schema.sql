@@ -769,6 +769,15 @@ create table if not exists public.request_google_events (
   google_event_id text not null
 );
 
+-- The out-of-office event TimeOff put in each person's calendar for a year-end
+-- closure (nobody applies for it, so it has no request), made once per closure.
+create table if not exists public.closure_google_events (
+  profile_id      uuid not null references public.profiles(id) on delete cascade,
+  closure_start   date not null,
+  google_event_id text not null,
+  primary key (profile_id, closure_start)
+);
+
 -- One-time switch to shared parental leave (BCEA, after the Constitutional
 -- Court's 2025 Van Wyk ruling): parents share four months and ten days between
 -- them, whatever their gender. Maternity folds into Parental Leave, which now

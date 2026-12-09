@@ -2,7 +2,7 @@ import "server-only";
 import { q, q1 } from "@/lib/db";
 import { accessToken, GMAIL_SCOPE, isGoogleConfigured } from "@/lib/googleCalendar";
 import { getHolidaySet } from "@/lib/holidays";
-import { formatDate, isWeekendOrHoliday } from "@/lib/leave";
+import { currentOrNextClosure, formatDate, isWeekendOrHoliday } from "@/lib/leave";
 
 /**
  * Gmail's own "vacation responder", switched on for the person's next approved
@@ -34,18 +34,50 @@ const startOfDay = (iso: string) => Date.parse(iso + "T00:00:00Z") - SAST_OFFSET
 const addDays = (iso: string, n: number) =>
   new Date(Date.parse(iso + "T00:00:00Z") + n * 86_400_000).toISOString().slice(0, 10);
 
-async function firstDayBack(endDate: string): Promise<string> {
-  const holidays = await getHolidaySet();
+function firstDayBack(endDate: string, holidays: ReadonlySet<string>): string {
   let d = addDays(endDate, 1);
   for (let i = 0; i < 30 && isWeekendOrHoliday(d, holidays); i++) d = addDays(d, 1);
   return d;
 }
 
-function defaultMessage(name: string, back: string) {
-  return (
-    `Hi,\n\nThanks for your email. I'm on leave and back on ${formatDate(back)}. ` +
-    `I'll reply when I'm back.\n\n${name}`
-  );
+/** Stands in for a request id when the reply window is (or includes) the closure. */
+export const CLOSURE_REPLY_ID = "00000000-0000-0000-0000-00000000c105";
+
+export type ReplyWindow = { id: string; start: string; end: string; closure: boolean };
+
+/**
+ * The next stretch away from work: the earliest approved leave or closure that
+ * hasn't ended, joined with any that follow on without a working day between
+ * (leave 15–18 Dec runs straight into the closure, so one reply covers both).
+ */
+export function pickReplyWindow(
+  leaves: { id: string; start_date: string; end_date: string }[],
+  today: string,
+  holidays: ReadonlySet<string>
+): ReplyWindow | null {
+  const closure = currentOrNextClosure(today);
+  const all: ReplyWindow[] = [
+    ...leaves.map((l) => ({ id: l.id, start: l.start_date, end: l.end_date, closure: false })),
+    { id: CLOSURE_REPLY_ID, start: closure.start, end: closure.end, closure: true },
+  ]
+    .filter((w) => w.end >= today)
+    .sort((a, b) => a.start.localeCompare(b.start));
+  if (!all.length) return null;
+  const win = { ...all[0] };
+  for (const w of all.slice(1)) {
+    if (w.start > firstDayBack(win.end, holidays)) break;
+    if (w.end > win.end) win.end = w.end;
+    win.closure ||= w.closure;
+  }
+  if (win.closure) win.id = CLOSURE_REPLY_ID;
+  return win;
+}
+
+function defaultMessage(name: string, back: string, closure: boolean) {
+  const away = closure
+    ? `Our office is closed for the festive season and reopens on ${formatDate(back)}.`
+    : `I'm on leave and back on ${formatDate(back)}.`;
+  return `Hi,\n\nThanks for your email. ${away} I'll reply when I'm back.\n\n${name}`;
 }
 
 async function putVacation(token: string, body: Record<string, unknown>) {
@@ -111,21 +143,29 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
     }
 
     // Half days are skipped: an auto-reply for a morning off would confuse people.
-    const next = await q1<{ id: string; start_date: string; end_date: string; full_name: string }>(
-      `select r.id, r.start_date::text as start_date, r.end_date::text as end_date, p.full_name
-         from leave_requests r join profiles p on p.id = r.profile_id
-        where r.profile_id = $1 and r.status = 'approved' and r.half_day is null
-          and r.end_date >= (now() at time zone 'Africa/Johannesburg')::date
-        order by r.start_date asc limit 1`,
+    const person = await q1<{ full_name: string; today: string }>(
+      `select full_name, (now() at time zone 'Africa/Johannesburg')::date::text as today
+         from profiles where id = $1`,
       [profileId]
     );
+    if (!person) return true;
+    const leaves = await q<{ id: string; start_date: string; end_date: string }>(
+      `select id, start_date::text as start_date, end_date::text as end_date
+         from leave_requests
+        where profile_id = $1 and status = 'approved' and half_day is null
+          and end_date >= $2::date
+        order by start_date`,
+      [profileId, person.today]
+    );
+    const holidays = await getHolidaySet();
+    const next = pickReplyWindow(leaves, person.today, holidays);
     if (!next) {
       await stopOurAutoReply(profileId);
       return true;
     }
 
-    const start = String(startOfDay(next.start_date));
-    const end = String(startOfDay(addDays(next.end_date, 1)) - 1);
+    const start = String(startOfDay(next.start));
+    const end = String(startOfDay(addDays(next.end, 1)) - 1);
     const same =
       link.gmail_reply_request === next.id &&
       link.gmail_reply_start === start &&
@@ -134,12 +174,12 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
 
     const token = await accessToken(profileId);
     if (!token) return false;
-    const back = await firstDayBack(next.end_date);
+    const back = firstDayBack(next.end, holidays);
     const ok = await putVacation(token, {
       enableAutoReply: true,
       responseSubject: "Out of office",
       responseBodyPlainText:
-        link.gmail_reply_message?.trim() || defaultMessage(next.full_name, back),
+        link.gmail_reply_message?.trim() || defaultMessage(person.full_name, back, next.closure),
       restrictToContacts: false,
       restrictToDomain: false,
       startTime: start,
