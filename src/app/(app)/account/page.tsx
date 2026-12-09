@@ -5,6 +5,7 @@ import PageHeader from "@/components/PageHeader";
 import ScreenPage from "@/components/ScreenPage";
 import ChangePasswordForm from "./ChangePasswordForm";
 import InstallApp from "@/components/InstallApp";
+import SaveButton from "./SaveButton";
 import {
   disconnectGoogleCalendar,
   restartOnboarding,
@@ -20,6 +21,9 @@ const GOOGLE_MESSAGES: Record<string, { tone: "ok" | "warn"; text: string }> = {
   failed: { tone: "warn", text: "Couldn't connect Google Calendar. Please try again." },
   unavailable: { tone: "warn", text: "Google Calendar isn't switched on for TimeOff yet — ask an admin." },
   gmail_on: { tone: "ok", text: "Gmail auto-reply is on. It switches itself on for your next approved leave." },
+  gmail_saved: { tone: "ok", text: "Saved. Your Gmail auto-reply will switch on for your next approved leave." },
+  gmail_off: { tone: "ok", text: "Saved. The Gmail auto-reply is off." },
+  gmail_failed: { tone: "warn", text: "Your settings were saved, but Gmail didn't accept the change. Try again, or reconnect Google below." },
   gmail_declined: { tone: "warn", text: "Gmail wasn't given permission, so the auto-reply stays off. Your calendar is still connected." },
 };
 
@@ -108,12 +112,7 @@ export default async function AccountPage({
                         className="w-full rounded-xl border border-sand-300 px-3 py-2 text-sm outline-none focus:border-brand-500 focus:ring-2 focus:ring-brand-100"
                       />
                     </div>
-                    <button
-                      type="submit"
-                      className="min-h-[40px] rounded-full bg-ink-900 px-5 text-sm font-semibold text-white hover:bg-ink-800"
-                    >
-                      Save
-                    </button>
+                    <SaveButton />
                   </form>
                 ) : (
                   <>

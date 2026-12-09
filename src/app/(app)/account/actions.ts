@@ -2,6 +2,7 @@
 
 import { cookies } from "next/headers";
 import { revalidatePath } from "next/cache";
+import { redirect } from "next/navigation";
 import { q, q1 } from "@/lib/db";
 import { getSessionProfile, SESSION_COOKIE } from "@/lib/session";
 import { hashPassword, verifyPassword } from "@/lib/password";
@@ -157,8 +158,9 @@ export async function setGmailAutoReply(formData: FormData): Promise<void> {
       details: { message_changed: message !== link.gmail_reply_message },
     });
   }
-  await syncGmailAutoReply(me.id, true);
+  const ok = await syncGmailAutoReply(me.id, true);
   revalidatePath("/account");
+  redirect(`/account?google=${ok ? (on ? "gmail_saved" : "gmail_off") : "gmail_failed"}#google-heading`);
 }
 
 /** Closes the first-run walkthrough (finished or skipped) so it doesn't come back. */
