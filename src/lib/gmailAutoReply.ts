@@ -41,7 +41,7 @@ function firstDayBack(endDate: string, holidays: ReadonlySet<string>): string {
 }
 
 /** Stands in for a request id when the reply window is (or includes) the closure. */
-export const CLOSURE_REPLY_ID = "00000000-0000-0000-0000-00000000c105";
+export const CLOSURE_REPLY_ID = "00000000-0000-0000-0000-00000000c106";
 
 export type ReplyWindow = { id: string; start: string; end: string; closure: boolean };
 
@@ -73,11 +73,32 @@ export function pickReplyWindow(
   return win;
 }
 
-function defaultMessage(name: string, back: string, closure: boolean) {
-  const away = closure
-    ? `Our office is closed for the festive season and reopens on ${formatDate(back)}.`
-    : `I'm on leave and back on ${formatDate(back)}.`;
-  return `Hi,\n\nThanks for your email. ${away} I'll reply when I'm back.\n\n${name}`;
+const longDate = (iso: string) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-ZA", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+    timeZone: "UTC",
+  });
+
+/** "19 December" — the year is left off the closing day; it's obvious. */
+const dayMonth = (iso: string) =>
+  new Date(iso + "T00:00:00Z").toLocaleDateString("en-ZA", { day: "numeric", month: "long", timeZone: "UTC" });
+
+/** The closure wording, also shown on the Account page as the default. */
+export function closureMessage(closureStart: string, reopens: string, back = reopens) {
+  const tail = back > reopens ? ` I'm also on leave after that, back on ${longDate(back)}.` : "";
+  return (
+    `Thanks for your email. Our office is closed from ${dayMonth(closureStart)} ` +
+    `and reopens on ${longDate(reopens)}.${tail} I'll reply when we're back.`
+  );
+}
+
+function defaultMessage(name: string, back: string, closure: { start: string; reopens: string } | null) {
+  const body = closure
+    ? closureMessage(closure.start, closure.reopens, back)
+    : `Thanks for your email. I'm on leave and back on ${formatDate(back)}. I'll reply when I'm back.`;
+  return `Hi,\n\n${body}\n\n${name}`;
 }
 
 /** Why the last Gmail change failed (shown on the Account page after Save). */
@@ -198,7 +219,17 @@ export async function syncGmailAutoReply(profileId: string, force = false): Prom
       enableAutoReply: true,
       responseSubject: "Out of office",
       responseBodyPlainText:
-        link.gmail_reply_message?.trim() || defaultMessage(person.full_name, back, next.closure),
+        link.gmail_reply_message?.trim() ||
+        defaultMessage(
+          person.full_name,
+          back,
+          next.closure
+            ? (() => {
+                const c = currentOrNextClosure(person.today);
+                return { start: c.start, reopens: firstDayBack(c.end, holidays) };
+              })()
+            : null
+        ),
       restrictToContacts: false,
       restrictToDomain: false,
       startTime: start,
