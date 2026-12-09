@@ -2,6 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { runReminders } from "@/lib/reminders";
 import { ensureHolidays, runHolidayReminders } from "@/lib/holidayReminders";
 import { syncAllGmailAutoReplies } from "@/lib/gmailAutoReply";
+import { syncAllClosureEvents } from "@/lib/googleCalendar";
 
 export const dynamic = "force-dynamic";
 
@@ -28,5 +29,12 @@ export async function POST(req: NextRequest) {
   }
   // When someone's leave ends, line their Gmail auto-reply up for the next one.
   const gmail = await syncAllGmailAutoReplies();
-  return NextResponse.json({ ...result, holiday_reminders: holidays, gmail_auto_replies: gmail });
+  // The year-end closure goes into everyone's connected calendar once.
+  const closureEvents = await syncAllClosureEvents();
+  return NextResponse.json({
+    ...result,
+    holiday_reminders: holidays,
+    gmail_auto_replies: gmail,
+    closure_calendars: closureEvents,
+  });
 }

@@ -67,6 +67,14 @@ export const isClosureDay = (date: string): boolean => {
   return md >= CLOSURE.from || md <= CLOSURE.to;
 };
 
+/** The closure still running or still to come on `today` (first and last closed days). */
+export function currentOrNextClosure(today: string): { start: string; end: string } {
+  const y = Number(today.slice(0, 4));
+  // Until 5 Jan we're still in the closure that began the previous December.
+  const startYear = today.slice(5) <= CLOSURE.to ? y - 1 : y;
+  return { start: `${startYear}-${CLOSURE.from}`, end: `${startYear + 1}-${CLOSURE.to}` };
+}
+
 /**
  * The days in a range that cost the employee nothing: public holidays plus the
  * year-end closure.

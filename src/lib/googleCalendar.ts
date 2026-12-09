@@ -1,6 +1,7 @@
 import "server-only";
 import { q, q1 } from "@/lib/db";
 import { open, seal } from "@/lib/secretBox";
+import { currentOrNextClosure } from "@/lib/leave";
 
 /**
  * Per-person Google Calendar sync ("Connect Google Calendar" on Account).
@@ -360,8 +361,77 @@ async function syncCalendarEvent(requestId: string): Promise<void> {
   }
 }
 
+/**
+ * Put the current or next year-end closure in the person's calendar as an
+ * out-of-office event, once. Best-effort: never throws.
+ */
+export async function syncClosureEvent(profileId: string): Promise<void> {
+  if (!isGoogleConfigured()) return;
+  try {
+    const row = await q1<{ today: string }>(
+      "select (now() at time zone 'Africa/Johannesburg')::date::text as today"
+    );
+    if (!row) return;
+    const closure = currentOrNextClosure(row.today);
+    const done = await q1(
+      "select 1 from closure_google_events where profile_id = $1 and closure_start = $2",
+      [profileId, closure.start]
+    );
+    if (done) return;
+    const token = await accessToken(profileId);
+    if (!token) return;
+
+    const base = {
+      summary: "Out of office (office closed)",
+      start: { dateTime: `${closure.start}T00:00:00`, timeZone: TZ },
+      end: { dateTime: `${addDay(closure.end)}T00:00:00`, timeZone: TZ },
+      transparency: "opaque",
+    };
+    let res = await gfetch(token, EVENTS_URL, {
+      method: "POST",
+      body: JSON.stringify({
+        ...base,
+        eventType: "outOfOffice",
+        outOfOfficeProperties: {
+          autoDeclineMode: "declineAllConflictingInvitations",
+          declineMessage: "Our office is closed for the festive season. I'll get back to you when we're back.",
+        },
+      }),
+    });
+    if (res.status === 400) {
+      const reason = await res.text();
+      console.error("[google] closure out-of-office rejected, using a plain event:", reason);
+      res = await gfetch(token, EVENTS_URL, {
+        method: "POST",
+        body: JSON.stringify({ ...base, description: `Year-end office closure. Managed in TimeOff: ${appUrl()}` }),
+      });
+    }
+    if (!res.ok) {
+      console.error("[google] closure event failed", res.status, await res.text());
+      return;
+    }
+    const created = (await res.json()) as { id: string };
+    await q(
+      `insert into closure_google_events (profile_id, closure_start, google_event_id) values ($1, $2, $3)
+       on conflict do nothing`,
+      [profileId, closure.start, created.id]
+    );
+  } catch (err) {
+    console.error("[google] closure sync failed:", err);
+  }
+}
+
+/** Hourly sweep: everyone connected gets the closure in their calendar. */
+export async function syncAllClosureEvents(): Promise<number> {
+  if (!isGoogleConfigured()) return 0;
+  const rows = await q<{ profile_id: string }>("select profile_id from google_calendar_links");
+  for (const r of rows) await syncClosureEvent(r.profile_id);
+  return rows.length;
+}
+
 /** After connecting: put upcoming pending/approved leave into the calendar. */
 export async function backfillUpcoming(profileId: string) {
+  await syncClosureEvent(profileId);
   const rows = await q<{ id: string }>(
     `select id from leave_requests
       where profile_id = $1 and status in ('pending','approved') and end_date >= current_date`,
